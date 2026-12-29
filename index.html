@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>行事曆</title>
+<meta name="claude:search" content="一個看起來很正常的月曆行事曆網頁，可以新增任務、和吉祥物小啾聊天。小啾會悄悄把期限往後挪，連點或對它說你在騙我就會揭露真相。黑白極簡外觀，揭露後轉成同心圓風格的彩色畫面。也叫反向行事曆、拖延行事曆。">
+<style>
+:root{--pad:4px;--ink:#000;--sub:#6b6b6b;--line:#e6e6e6;--hover:#f5f5f5}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+header{display:flex;align-items:center;gap:8px;padding:16px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:22px;font-weight:600;margin:0 auto 0 0;min-width:130px}
+button,input,select{font:inherit;font-size:14px}
+button{border:1px solid var(--line);background:#fff;color:var(--ink);padding:6px 12px;border-radius:6px;cursor:pointer}
+button:hover{background:var(--hover)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #000;outline-offset:1px}
+.primary{background:#000;color:#fff;border-color:#000}
+.primary:hover{background:#333}
+.week,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.week div{padding:8px 0;font-size:12px;color:var(--sub);text-align:center}
+.grid{border-top:1px solid var(--line);overflow:hidden}
+.cell{min-height:108px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:var(--pad)}
+.cell:nth-child(7n){border-right:0}
+.cell.out .num{color:#bbb}
+.num{font-size:12px;width:24px;height:24px;line-height:24px;text-align:center;border-radius:50%;margin:0 0 3px auto}
+.cell.today .num{background:#000;color:#fff}
+.chip{font-size:12px;padding:3px 6px;margin-bottom:3px;border-radius:4px;border-left:3px solid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.chip{position:relative;z-index:2;transition:transform 1s linear}
+.chip.done{opacity:.45;text-decoration:line-through}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#000;color:#fff;font-size:14px;padding:10px 16px;border-radius:8px;opacity:0;transition:.3s;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+dialog{border:1px solid var(--line);border-radius:10px;padding:20px;width:min(360px,90vw)}
+dialog::backdrop{background:rgba(0,0,0,.25)}
+dialog h2{font-size:18px;margin:0 0 14px}
+label{display:block;font-size:13px;color:var(--sub);margin-bottom:12px}
+label input,label select{display:block;width:100%;margin-top:4px;padding:8px;border:1px solid var(--line);border-radius:6px;color:var(--ink);background:#fff}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}
+.stat{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.stat b{font-size:20px}
+.muted{font-size:13px;color:var(--sub)}
+#intro{position:fixed;inset:0;z-index:100;background:#fff;display:flex;align-items:center;justify-content:center;padding:24px;transition:opacity .5s}
+#intro[hidden]{display:none}
+#intro.hide{opacity:0;pointer-events:none}
+.step{width:min(440px,100%);display:none;animation:in .6s ease}
+.step.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.step h2{font-size:30px;font-weight:600;margin:0 0 12px;line-height:1.3}
+.step p{color:var(--sub);font-size:16px;line-height:1.7;margin:0 0 24px}
+.step input,.step textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-family:inherit;margin-bottom:20px;resize:vertical}
+.step button{padding:10px 18px;font-size:15px}
+.dots{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.dots i.on{background:#000}
+#hello{padding:10px 20px;font-size:14px;color:var(--sub);border-bottom:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.step{animation:none}}
+.mascot path,.mascot circle:not([fill]),.mascot rect:not([fill]){fill:#000}
+.face{font-size:16px;text-anchor:middle;fill:#000;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+#intro .big{width:110px;display:block;margin:0 0 18px}
+#pal{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:60;width:66px;background:none;border:0;padding:0}
+#pal:hover{background:none}
+#pal svg{width:100%;display:block}
+#bubble{position:fixed;right:92px;bottom:70px;max-width:250px;background:#fff;border:1px solid #000;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5;z-index:60;opacity:0;transition:opacity .3s;pointer-events:none}
+#bubble.show{opacity:1}
+#chat{position:fixed;right:16px;bottom:110px;width:min(320px,calc(100vw - 32px));height:min(400px,60vh);background:#fff;border:1px solid #000;border-radius:12px;display:flex;flex-direction:column;z-index:61;overflow:hidden}
+#chat[hidden]{display:none}
+#log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:85%;padding:8px 10px;border-radius:10px;font-size:14px;line-height:1.5}
+.me{align-self:flex-end;background:#000;color:#fff}
+.pm{align-self:flex-start;background:#f1f1f1}
+#chatForm{display:flex;border-top:1px solid var(--line)}
+#chatForm input{flex:1;border:0;padding:12px;font-size:16px;min-width:0}
+#chatForm button{border:0;border-left:1px solid var(--line);border-radius:0}
+.grid{margin-bottom:110px}
+#pal,#bubble{transform:translateX(var(--px,0px));transition:transform var(--dur,0s) linear}
+#pal svg.jump{animation:jump .55s ease-out}
+@keyframes jump{0%,100%{transform:translateY(0)}40%{transform:translateY(-24px)}}
+#pal.walk svg{animation:bob .25s infinite alternate}
+@keyframes bob{to{transform:translateY(-2px)}}
+#pal.walk .fl{animation:step .25s infinite alternate}
+#pal.walk .fr{animation:step .25s infinite alternate-reverse}
+@keyframes step{to{transform:translateY(-5px)}}
+.app{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:100vh}
+aside{background:#f4f3ef;border-right:1px solid var(--line);padding:24px 20px}
+aside section{margin-top:24px}
+aside h3{font-size:13px;color:var(--sub);font-weight:500;margin:0 0 8px}
+.dnum{font-size:56px;font-weight:600;line-height:1}
+aside ul{list-style:none;margin:0;padding:0;font-size:14px}
+aside li{padding:7px 0;border-bottom:1px solid #e3e1da}
+aside li.none{color:var(--sub)}
+#luck{margin:0;font-size:15px;line-height:1.6}
+.timer{font-size:38px;font-variant-numeric:tabular-nums;margin-bottom:8px}
+.bar{height:8px;background:#e3e1da;border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:#000;transition:width .5s}
+.cell.we{background:#fafaf8}
+.chip.orig{background:#fff!important;border:1px dashed #d1243a!important;color:#d1243a;transition:none}
+#truthBar{display:flex;gap:12px;justify-content:space-between;align-items:center;background:#fff1f2;color:#9f1239;padding:10px 20px;border-bottom:1px solid #fecdd3;font-size:14px}
+#truthBar[hidden]{display:none}
+@media (max-width:860px){.app{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:0 20px}aside section{margin-top:16px}.dnum{font-size:40px}}
+@media (max-width:600px){
+ #pal{width:54px}
+ #bubble{right:78px;bottom:56px;max-width:200px}
+ .step h2{font-size:24px}
+ header{padding:12px}
+ h1{font-size:18px;width:100%;margin-bottom:4px}
+ :root{--pad:2px}
+ .cell{min-height:70px}
+ .chip{font-size:10px;padding:2px 3px;border-left-width:2px}
+ .num{font-size:11px;width:20px;height:20px;line-height:20px}
+}
+
+/* ===== 新美術風格 ===== */
+:root{--c1:#FF5A1F;--c2:#22B24C;--c3:#E5189A;--c4:#D9B24C;--line:#e7e1d3;--paper:#faf7f0}
+body{background:var(--paper)}
+.mascot *{transition:fill .6s}
+#pal{width:72px}
+#pal svg{transform-origin:50% 0;animation:swing 2.8s ease-in-out infinite alternate}
+#pal.walk svg{animation:swing .45s ease-in-out infinite alternate}
+#pal svg.jump{animation:jump .55s ease-out}
+@keyframes swing{from{rotate:-7deg}to{rotate:7deg}}
+.app{position:relative;z-index:1}
+aside{background:#f3eee2;position:relative;overflow:hidden;border-right:0;box-shadow:inset -3px 0 0 #2B1D8F,inset -7px 0 0 #faf7f0,inset -8px 0 0 #FF5A1F}
+aside{display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+@media (max-width:860px){aside{position:static;height:auto}}
+.fan{margin-top:auto;padding-top:28px;margin-bottom:-24px}
+.fan svg{display:block;width:100%}
+header{position:relative}
+header>*:not(.chimes){position:relative;z-index:1}
+.chimes{position:absolute;left:250px;right:430px;top:0;height:100%;pointer-events:none}
+.chimes svg{width:100%;height:100%}
+.band{display:flex;align-items:flex-start;height:9px}
+.band i{height:var(--h);background:var(--c);flex:var(--f)}
+.introFan{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:min(440px,100%);margin:0;padding:0}
+.dots{z-index:2}
+.introCh{position:absolute;top:0;right:4%;left:auto;width:min(520px,60%);height:110px}
+#intro>div:first-child{position:relative;z-index:1;margin-bottom:120px}
+@media (max-width:860px){.fan{grid-column:1/-1;max-width:320px;margin:0 auto -12px}.chimes{display:none}.introCh{display:block}}
+aside h3{display:flex;align-items:center;gap:8px;color:#2B1D8F;font-weight:600}
+aside h3::before{content:"";width:8px;height:8px;border-radius:50%;border:3px solid var(--k,#E5189A);background:#fff}
+aside section:nth-of-type(2) h3{--k:#1BA3A3}aside section:nth-of-type(3) h3{--k:#D9B24C}aside section:nth-of-type(4) h3{--k:#FF5A1F}aside section:nth-of-type(5) h3{--k:#8EDC97}
+.dnum{color:#E5189A;font-size:64px}
+#luck{background:#fff;border:2px solid #D9B24C;border-radius:14px;padding:10px 12px}
+.bar{height:10px;background:#fff;border:1px solid #e0d8c6}
+.bar i{background:linear-gradient(90deg,#8EDC97,#D9B24C,#FF5A1F,#E5189A)}
+.timer{color:#2B1D8F;font-weight:300}
+header{border-bottom:0;background:rgba(250,247,240,.85)}
+h1{display:flex;align-items:center;gap:10px}
+h1 .dot{width:14px;height:14px;border-radius:50%;background:#FF5A1F;box-shadow:0 0 0 3px #faf7f0,0 0 0 5px #E5189A,0 0 0 6px #faf7f0,0 0 0 9px #8EDC97}
+button{border-radius:999px;border-color:#d9d1bf;background:#fff}
+.primary{background:#2B1D8F;border-color:#2B1D8F}
+.primary:hover{background:#E5189A;border-color:#E5189A}
+.week{border-bottom:1px solid #2B1D8F}
+.week div{color:#2B1D8F;font-weight:600}
+.cell{background:rgba(255,255,255,.55)}
+.cell.we{background:rgba(247,183,195,.12)}
+.cell.today{background:rgba(142,220,151,.18)}
+.cell.today .num{background:#E5189A;box-shadow:0 0 0 2px #fff,0 0 0 4px #D9B24C}
+.chip{border-left-width:4px;border-radius:3px 10px 10px 3px}
+#bubble{border:2px solid var(--c3);border-radius:16px 16px 4px 16px;transition:opacity .3s,border-color .6s,transform var(--dur,0s) linear}
+#chat{border:2px solid #2B1D8F;border-radius:16px}
+.me{background:#2B1D8F}
+.pm{background:#fdf2f8}
+#truthBar{background:#E5189A;color:#fff;border:0}
+.chip.orig{border:2px dashed #E5189A!important;color:#E5189A}
+#intro{background:var(--paper)}
+.dots i.on{background:#E5189A}
+
+/* ===== 平常黑白，真相模式才爆色 ===== */
+aside,header,.cell,button,.week div,.bar i,#luck{transition:background .9s,color .9s,border-color .9s,box-shadow .9s}
+body.truth .chimes,body.truth .fan,body.truth .band{opacity:1;visibility:visible;transition:opacity 1.2s .3s}
+body:not(.truth){background:#fff;--line:#e8e8e8}
+body:not(.truth) aside{background:#f6f6f6;box-shadow:none;border-right:1px solid #e6e6e6}
+body:not(.truth) aside h3{color:#6b6b6b;font-weight:500}
+body:not(.truth) aside h3::before{display:none}
+body:not(.truth) .dnum{color:#000}
+body:not(.truth) #luck{border:1px solid #e0e0e0;border-radius:8px}
+body:not(.truth) .bar{border-color:#ddd}
+body:not(.truth) .bar i{background:#000}
+body:not(.truth) .timer{color:#000}
+body:not(.truth) header{border-bottom:1px solid #e6e6e6;background:#fff}
+body:not(.truth) h1 .dot{display:none}
+body:not(.truth) button{border-radius:6px;border-color:#e0e0e0}
+body:not(.truth) .primary{background:#000;border-color:#000}
+body:not(.truth) .primary:hover{background:#333;border-color:#333}
+body:not(.truth) .week{border-bottom:1px solid #e6e6e6}
+body:not(.truth) .week div{color:#6b6b6b;font-weight:400}
+body:not(.truth) .cell{background:transparent}
+body:not(.truth) .cell.we{background:#fafafa}
+body:not(.truth) .cell.today{background:#f5f5f5}
+body:not(.truth) .cell.today .num{background:#000;box-shadow:none}
+body:not(.truth) .chip{border-radius:4px;border-left-width:3px}
+body:not(.truth) #bubble{border:1px solid #000;border-radius:12px}
+body:not(.truth) #chat{border:1px solid #000;border-radius:12px}
+body:not(.truth) .me{background:#000}
+body:not(.truth) .pm{background:#f1f1f1}
+body:not(.truth) #intro{background:#fff}
+body:not(.truth) .dots i.on{background:#000}
+body:not(.truth) .introFan,body:not(.truth) .introCh{display:none}
+body:not(.truth) .chimes,body:not(.truth) .fan,body:not(.truth) .band{opacity:0;visibility:hidden}
+#boom{position:fixed;inset:0;z-index:200;pointer-events:none;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#boom svg{width:min(130vmin,1100px);height:auto;opacity:0}
+#boom.go svg{animation:boom 2s ease-out forwards}
+@keyframes boom{0%{transform:scale(.05) rotate(-40deg);opacity:1}60%{opacity:1}100%{transform:scale(1.15) rotate(8deg);opacity:0}}
+
+/* 小啾兩種型態 */
+#pal.m-a{width:62px}
+#pal.m-a svg{animation:none;transform-origin:50% 100%}
+#pal.m-a.walk svg{animation:bob .25s infinite alternate}
+#pal.m-a.walk .fl{animation:step .25s infinite alternate}
+#pal.m-a.walk .fr{animation:step .25s infinite alternate-reverse}
+#pal.m-c{width:150px}
+#pal.m-c svg{animation:none}
+.bd{animation:wave 1.8s ease-in-out infinite}
+#pal.m-c.walk .bd{animation-duration:.45s}
+@keyframes wave{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+#pal svg.jump.jump{animation:jump .55s ease-out}
+#wipe{position:fixed;inset:0;z-index:300;pointer-events:none;overflow:hidden}
+#wipe i{position:absolute;width:80px;height:80px;margin:-40px 0 0 -40px;border-radius:50%;transform:scale(0)}
+@media (max-width:600px){#pal.m-a{width:50px}#pal.m-c{width:110px}}
+
+#intro{overflow-y:auto}
+#intro>.introBox{width:min(440px,100%);margin:auto;position:relative;z-index:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip2{padding:6px 12px!important;font-size:13px!important}
+.chip2.on{background:#000;color:#fff;border-color:#000}
+.row2{display:flex;gap:8px;margin-bottom:12px}
+.row2>*{flex:1;min-width:0;margin:0!important;padding:10px;border:1px solid var(--line);border-radius:6px;font-size:15px;background:#fff;font-family:inherit}
+#introList{list-style:none;margin:0 0 16px;padding:0;font-size:14px}
+#introList li{padding:7px 0;border-bottom:1px solid var(--line)}
+.opts{display:flex;flex-direction:column;gap:8px}
+.opts button{padding:14px!important;font-size:16px!important;text-align:left}
+
+.ft{transition:none}
+#pal.m-c.walk .ft{animation:foot .3s ease-in-out infinite alternate}
+@keyframes foot{from{transform:translateX(-2px)}to{transform:translateX(2px)}}
+
+.eggBtns{position:relative;height:96px}
+.eggBtns button{position:absolute;top:0;transition:left .25s,top .25s}
+#eYes{left:0}
+#eNo{left:62%;top:42px!important;font-size:11px;color:#aaa;border-style:dashed;padding:4px 10px}
+#eNo.flee{transition:left .2s ease-out,top .2s ease-out}
+
+#demoBar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:250;background:#000;color:#fff;border-radius:999px;padding:8px 8px 8px 18px;display:flex;align-items:center;gap:12px;font-size:14px;max-width:94vw;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+#demoBar[hidden]{display:none}
+#demoBar button{background:#fff!important;color:#000!important;border:0!important;padding:5px 12px;border-radius:999px!important;font-size:13px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="intro" hidden>
+ <div class="introBox"><div class="big mascot" data-m></div>
+ <div class="step" data-s="0"><h2>嗨～我是小啾！</h2><p>從今天開始，你的行事曆歸我管，<br>先說說看，我要怎麼叫你？</p>
+  <input id="iName" placeholder="你的名字" maxlength="20"><div class="row" style="justify-content:flex-start"><button class="primary" data-next>好，就這樣叫我</button></div></div>
+ <div class="step" data-s="1"><h2 data-name>最近有什麼事要做？</h2><p>一件一件加進來，選好日期就行</p>
+  <input id="tName" placeholder="事項，例如：期末報告" maxlength="40">
+  <div class="chips" id="dateChips"></div>
+  <div class="row2"><select id="tCat"><option>報告</option><option>作業</option><option>工作</option><option>其他</option></select><input type="date" id="tDate"></div>
+  <div class="row" style="justify-content:flex-start;margin:0 0 8px"><button id="tAdd">＋ 加入</button></div>
+  <ul id="introList"></ul>
+  <div class="row" style="justify-content:flex-start"><button class="primary" data-next>就這些</button><button data-next data-skip>先跳過</button></div></div>
+ <div class="step" data-s="2"><h2>想要怎麼被提醒？</h2><p>先選一個，之後隨時可以改</p>
+  <div class="opts"><button data-r="溫柔提醒">溫柔提醒</button><button data-r="準時提醒">準時提醒</button><button data-r="不要提醒">不要提醒</button></div></div>
+ <div class="step" data-s="3"><h2>都設定好了</h2><p id="doneTxt"></p>
+  <div class="row" style="justify-content:flex-start"><button class="primary" data-next>進入行事曆</button></div></div>
+ </div>
+ <button id="demoIntro" style="position:fixed;top:14px;right:14px;z-index:5">▶ 展示模式</button>
+ <div class="dots"><i></i><i></i><i></i><i></i></div>
+</div>
+<button id="pal" class="mascot m-a" data-m aria-label="跟小啾聊天"></button>
+<div id="bubble" role="status"></div>
+<div id="chat" hidden><div id="log"></div><form id="chatForm"><input id="msg" placeholder="跟小啾說話…" autocomplete="off"><button>送出</button></form></div>
+<div id="wipe" aria-hidden="true"></div>
+<div id="demoBar" hidden><span id="demoCap"></span><button id="demoStopBtn">停止展示</button></div><div class="app"><aside>
+ <div class="dnum" id="dNum"></div><div class="muted" id="dTxt"></div>
+ <section><h3>今日運勢</h3><p id="luck"></p></section>
+ <section><h3>今天要做</h3><ul id="todayList"></ul></section>
+ <section><h3>接下來 7 天</h3><ul id="nextList"></ul></section>
+ <section><h3>專注計時</h3><div class="timer" id="tm">25:00</div><div class="row" style="justify-content:flex-start;margin:0"><button id="tmGo">開始專注</button><button id="tmReset">重來</button></div></section>
+ <section><h3>小啾心情</h3><div class="bar"><i id="moodBar"></i></div><p class="muted" id="moodTxt"></p></section>
+</aside><main>
+<header><div class="chimes" id="chimes"></div>
+ <h1><span class="dot"></span><span id="title"></span></h1>
+ <button id="prev" aria-label="上個月">‹</button>
+ <button id="todayBtn">今天</button>
+ <button id="next" aria-label="下個月">›</button>
+ <button id="statsBtn">統計</button>
+ <button id="demoBtn">▶ 展示</button>
+ <button id="restartBtn" title="清除資料並回到開場">重看開場</button>
+ <button id="addBtn" class="primary">新增任務</button>
+</header>
+<div id="truthBar" hidden><span id="truthTxt"></span><button id="truthOff">當作沒看到</button></div>
+<div class="band" id="band"></div><div class="week"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+<div class="grid" id="grid"></div>
+</main></div>
+
+<dialog id="addDlg"><form id="addForm" method="dialog">
+ <h2>新增任務</h2>
+ <label>名稱<input name="name" required maxlength="40"></label>
+ <label>分類<select name="cat"><option>報告</option><option>作業</option><option>工作</option><option>其他</option></select></label>
+ <label>截止日期<input name="due" type="date" required></label>
+ <div class="row"><button type="button" data-close>取消</button><button class="primary">新增</button></div>
+</form></dialog>
+
+<dialog id="eggDlg"><div id="eggBody"></div></dialog>
+<dialog id="taskDlg">
+ <h2 id="tName"></h2>
+ <p class="muted" id="tInfo"></p>
+ <div class="row"><button id="tDel">刪除</button><button id="tDone"></button><button class="primary" data-close>關閉</button></div>
+</dialog>
+
+<dialog id="statsDlg">
+ <h2>統計</h2>
+ <div class="stat">延期次數<b id="sCount">0</b></div>
+ <div class="stat">累積延後天數<b id="sDays">0</b></div>
+ <div class="stat">已完成任務<b id="sDone">0</b></div>
+ <label style="margin-top:16px">移動速度<select id="speed"><option value="600">正常（10 分鐘移動 1 天）</option><option value="60">較快（1 分鐘移動 1 天）</option><option value="10">展示用（10 秒移動 1 天）</option></select></label>
+ <div class="row"><button id="reset">清除所有資料</button><button class="primary" data-close>關閉</button></div>
+</dialog>
+
+<script>
+const CATS={'報告':['#2B1D8F','#e9e7fa'],'作業':['#1BA3A3','#dff3f2'],'工作':['#FF5A1F','#ffe7dc'],'其他':['#D9B24C','#f7efd8']};
+const K='cal_tasks',KSP='cal_speed',root=document.documentElement;
+const $=s=>document.querySelector(s);
+const P=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const F=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addDays=(s,n)=>{const d=P(s);d.setDate(d.getDate()+n);return F(d)};
+const diff=(a,b)=>Math.round((P(a)-P(b))/864e5);
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let tasks=[];try{tasks=JSON.parse(get(K))||[]}catch(e){}
+tasks.forEach(k=>{k.orig=k.orig||k.due;if(k.off==null)k.off=k.due?diff(k.due,k.orig):0});
+const save=()=>set(K,JSON.stringify(tasks));
+const speed=()=>Number(get(KSP))||600; // 幾秒移動 1 天
+const base=k=>addDays(k.orig,Math.floor(k.off)); // 目前顯示的期限
+const frac=k=>k.off-Math.floor(k.off);
+// 讓標籤往右偏移「一格的 f 倍」
+const tf=f=>`translateX(calc(${f*100}% + ${f} * (2 * var(--pad) + 1px)))`;
+let view,cur=null;
+function goto(s){const d=P(s);view={y:d.getFullYear(),m:d.getMonth()}}
+goto(F(new Date()));
+
+function chip(k,shift){
+ const e=document.createElement('div'),[c,b]=CATS[k.cat]||CATS['其他'];
+ e.className='chip'+(k.done?' done':'');e.style.borderColor=c;e.style.background=b;
+ e.textContent=k.name;e.dataset.id=k.id;e.dataset.shift=shift;
+ e.style.transform=tf(frac(k)+shift);if(truth&&!k.done&&k.off>=1)e.textContent+=` (+${Math.floor(k.off)}天)`;e.onclick=()=>openTask(k);return e;
+}
+function render(){
+ $('#title').textContent=`${view.y}年${view.m+1}月`;
+ const g=$('#grid');g.innerHTML='';
+ const first=new Date(view.y,view.m,1),t=F(new Date());
+ for(let i=0;i<42;i++){
+  const d=new Date(view.y,view.m,1-first.getDay()+i),s=F(d),c=document.createElement('div');
+  c.className='cell'+(d.getDay()%6===0?' we':'')+(d.getMonth()!==view.m?' out':'')+(s===t?' today':'');
+  c.innerHTML=`<div class="num">${d.getDate()}</div>`;
+  tasks.forEach(k=>{
+   if(truth&&!k.done&&k.off>=1&&k.orig===s){const o=chip(k,0);o.classList.add('orig');o.style.transform='none';o.textContent='原本：'+k.name;c.appendChild(o)}
+   if(base(k)===s)c.appendChild(chip(k,0));
+   // 週六滑出右邊時，同時從下一列週日的左邊慢慢滑進來
+   else if(d.getDay()===0&&!k.done&&frac(k)>0&&base(k)===addDays(s,-1))c.appendChild(chip(k,-1));
+  });
+  g.appendChild(c);
+ }
+ side();
+}
+function place(){
+ document.querySelectorAll('.chip').forEach(e=>{const k=tasks.find(x=>x.id===e.dataset.id);if(k)e.style.transform=tf(frac(k)+Number(e.dataset.shift))});
+}
+// 網頁開著時，未完成的任務持續慢慢往後爬
+let last=performance.now(),n=0;
+setInterval(()=>{
+ const now=performance.now(),dt=Math.min(now-last,2000);last=now;
+ if(document.hidden||truth)return;
+ let changed=false;
+ tasks.forEach(k=>{if(k.done)return;const before=Math.floor(k.off);k.off+=dt/(speed()*1000);if(Math.floor(k.off)!==before)changed=true});
+ if(changed)moodAdd(3);
+ changed?render():place();
+ if(changed||++n%5===0)save();
+},1000);
+let skipSave=false;
+addEventListener('pagehide',()=>{if(!skipSave)save()});
+
+function openTask(k){
+ cur=k;$('#tName').textContent=k.name;
+ const d=P(base(k));$('#tInfo').textContent=`${k.cat}｜期限 ${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;
+ $('#tDone').textContent=k.done?'取消完成':'標記完成';$('#taskDlg').showModal();
+}
+$('#tDone').onclick=()=>{cur.done=!cur.done;if(cur.done){moodAdd(-15);say('欸？你真的做完了？雜魚好棒棒','shock')}save();$('#taskDlg').close();render();if(cur.done&&tasks.length&&tasks.every(k=>k.done))allDone()};
+$('#tDel').onclick=()=>{if(!confirm('確定刪除這個任務？'))return;tasks=tasks.filter(k=>k!==cur);save();$('#taskDlg').close();render()};
+
+$('#addBtn').onclick=()=>{const f=$('#addForm');f.reset();f.due.value=F(new Date());$('#addDlg').showModal()};
+function commit(name,cat,due,buffer){
+ tasks.push({id:String(Date.now()),name:name.slice(0,40),cat,orig:due,off:0,done:false});
+ if(buffer)tasks.push({id:String(Date.now()+1),name:'緩衝（小啾預留）',cat:'其他',orig:addDays(due,3),off:0,done:false});
+ save();goto(due);render();
+ say(buffer?'評估完成，還有時間！我順便幫你預留了緩衝':pick(['收到！我會幫你盯著的','好喔～放心交給我啾咪','記下來了！大概不會忘']),'wink');
+}
+$('#addForm').onsubmit=e=>{
+ const f=e.target,name=f.name.value.trim(),cat=f.cat.value,due=f.due.value;
+ if(diff(due,F(new Date()))<=1){setTimeout(()=>urgent(name,cat,due),150);return}
+ commit(name,cat,due);
+};
+// 彩蛋：死線太近
+function urgent(name,cat,due){
+ const t=F(new Date()),next=addDays(due<t?t:due,7);
+ $('#eggBody').innerHTML=`<h2>你是不是打錯了？</h2><p class="muted" style="margin:0 0 16px;font-size:14px;line-height:1.6">截止日是 ${fmtMD(due)}，這麼趕的話，要不要幫你改成下週 ${fmtMD(next)}？</p><div class="eggBtns"><button class="primary" id="eYes">好，改下週</button><button id="eNo" class="flee">沒打錯</button></div>`;
+ $('#eggDlg').showModal();
+ let fled=0;const no=$('#eNo'),box=document.querySelector('.eggBtns');
+ const flee=e=>{if(fled>=6)return;if(e&&e.cancelable)e.preventDefault();fled++;no.style.left=Math.random()*(box.clientWidth-no.offsetWidth)+'px';no.style.top=Math.random()*(box.clientHeight-no.offsetHeight)+'px'};
+ no.onmouseenter=flee;no.ontouchstart=flee;
+ $('#eYes').onclick=()=>analyze(name,cat,next);
+ no.onclick=()=>analyze(name,cat,due);
+}
+function analyze(name,cat,due){
+ $('#eggBody').innerHTML='<h2>正在評估時程…</h2><div class="bar"><i id="eBar" style="width:0%"></i></div><p class="muted" id="eTxt" style="font-size:14px">分析你的任務與可用時間</p>';
+ let v=0;const iv=setInterval(()=>{v=Math.min(99,v+(v<90?5:.6));$('#eBar').style.width=v+'%';
+  if(v>=99){clearInterval(iv);setTimeout(()=>{$('#eTxt').textContent='評估完成，結論是：還有時間';setTimeout(()=>{$('#eggDlg').close();if(!demoAbort)commit(name,cat,due,true)},1300)},1500)}},100);
+}
+$('#eggDlg').addEventListener('cancel',e=>e.preventDefault());
+// 彩蛋：全部完成
+let restN=0;
+function allDone(){
+ const dead=()=>typeof demoAbort!=='undefined'&&demoAbort;
+ setTimeout(()=>say('O_O 欸？全部都做完了？怎麼可能','shock'),600);
+ setTimeout(()=>{if(dead())return;restN++;tasks.push({id:String(Date.now()),name:restN>1?'繼續休息':'休息',cat:'其他',orig:addDays(F(new Date()),1),off:0,done:false});save();render();say('行事曆空了，我幫你新增了「休息」，你太認真了，我很擔心你','tired')},3800);
+}
+// 彩蛋：半夜
+const night=()=>new Date().getHours()<5;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+
+$('#statsBtn').onclick=()=>{
+ $('#sCount').textContent=tasks.reduce((s,k)=>s+Math.floor(k.off),0);
+ $('#sDays').textContent=tasks.reduce((s,k)=>s+k.off,0).toFixed(1);
+ $('#sDone').textContent=`${tasks.filter(k=>k.done).length} / ${tasks.length}`;
+ $('#speed').value=String(speed());$('#statsDlg').showModal();
+};
+$('#speed').onchange=e=>set(KSP,e.target.value);
+
+$('#prev').onclick=()=>{view.m--;if(view.m<0){view.m=11;view.y--}render()};
+$('#next').onclick=()=>{view.m++;if(view.m>11){view.m=0;view.y++}render()};
+$('#todayBtn').onclick=()=>{goto(F(new Date()));render()};
+// ===== 今日面板 =====
+let truth=false,md=Number(get('cal_mood')??60);
+const LUCK_N=['大吉：事事順利，適合處理重要的事','中吉：穩定進行，照計畫就會有成果','小吉：專注在一件事上，效率會比較好','吉：今天適合整理待辦事項','末吉：先從最小的一步開始','大吉：今天的努力會有回報','中吉：保持節奏，不用急'];
+const LUCK=['大吉：適合明天再做','中吉：適合整理桌面，不適合寫報告','小吉：只要不開始，就不會失敗','吉：今天的死線會自己長腳','末吉：做五分鐘就好，剩下交給小啾','大吉：休息也是一種進度','中吉：今天適合規劃，明天適合執行'];
+function fill(el,arr,empty){el.innerHTML='';(arr.length?arr:[empty]).forEach((t,i)=>{const li=document.createElement('li');li.textContent=t;if(!arr.length)li.className='none';el.appendChild(li)})}
+function side(){
+ const t=new Date(),s=F(t);$('#dNum').textContent=t.getDate();$('#dTxt').textContent=`${t.getMonth()+1}月・星期${'日一二三四五六'[t.getDay()]}`;
+ let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%9973;const LL=truth?LUCK:LUCK_N;$('#luck').textContent=LL[h%LL.length];
+ const live=tasks.filter(k=>!k.done);
+ fill($('#todayList'),live.filter(k=>base(k)===s).map(k=>k.name),'今天沒事，讚');
+ fill($('#nextList'),live.filter(k=>{const d=diff(base(k),s);return d>0&&d<=7}).sort((a,b)=>a.off-b.off).map(k=>{const d=P(base(k));return`${d.getMonth()+1}/${d.getDate()}　${k.name}`}),'空空的，好棒');
+ drawMood();
+}
+function moodAdd(d){md=Math.max(0,Math.min(100,md+d));set('cal_mood',String(md));drawMood();return 0}
+function drawMood(){$('#moodBar').style.width=md+'%';$('#moodTxt').textContent=md>=70?'超開心，你今天很會拖':md>=40?'還可以啦':'不爽，雜魚太認真了'}
+// ===== 專注計時（偷偷走得比較慢）=====
+let tmLeft=1500,tmOn=false;
+const drawTm=()=>{const v=Math.ceil(tmLeft);$('#tm').textContent=`${String(Math.floor(v/60)).padStart(2,'0')}:${String(v%60).padStart(2,'0')}`};
+$('#tmGo').onclick=()=>{tmOn=!tmOn;$('#tmGo').textContent=tmOn?'暫停':'繼續';if(tmOn){moodAdd(-5);say('專心很棒，但休息更棒喔','wink')}};
+$('#tmReset').onclick=()=>{tmOn=false;tmLeft=1500;drawTm();$('#tmGo').textContent='開始專注'};
+setInterval(()=>{if(!tmOn)return;tmLeft-=0.8;
+ if(Math.random()<.004){tmOn=false;$('#tmGo').textContent='繼續';say('小啾幫你按暫停了，眼睛要休息啾咪','wink')}
+ if(tmLeft<=0){tmOn=false;tmLeft=1500;$('#tmGo').textContent='開始專注';moodAdd(-10);say('專心完了？那休息一小時剛剛好','tired')}
+ drawTm()},1000);
+// ===== 真相模式 =====
+function truthOn(){
+ wipe(()=>{
+  truth=true;document.body.classList.add('truth');$('#chat').hidden=true;setMascot('c');walkTo(0);
+  const tot=tasks.reduce((a,k)=>a+Math.floor(k.off),0);
+  $('#truthTxt').textContent=`真相：你的任務總共被小啾往後拖了 ${tot} 天。粉紅虛線是它們原本的期限。`;$('#truthBar').hidden=false;render();say('……被、被發現了嗎','sweat');
+ },'#faf7f0');
+}
+let wiping=false;
+function wipe(mid,final){
+ if(wiping)return;wiping=true;
+ if(RMQ){mid();wiping=false;return}
+ const r=$('#pal').getBoundingClientRect(),cx=r.width?r.left+r.width/2:innerWidth-50,cy=r.width?r.top+r.height/2:innerHeight-50;
+ const k=Math.hypot(Math.max(cx,innerWidth-cx),Math.max(cy,innerHeight-cy))/40+1,w=$('#wipe');w.innerHTML='';
+ const cols=['#2B1D8F','#D9B24C','#E5189A','#8EDC97','#FF5A1F','#1BA3A3',final],dl=[0,90,280,360,560,630,800];
+ cols.forEach((c,i)=>{const e=document.createElement('i');e.style.cssText=`left:${cx}px;top:${cy}px;background:${c}`;w.appendChild(e);e.animate([{transform:'scale(0)'},{transform:`scale(${k})`}],{duration:1000,delay:dl[i],easing:'cubic-bezier(.5,0,.25,1)',fill:'forwards'})});
+ setTimeout(mid,1850);
+ setTimeout(()=>w.animate([{opacity:1},{opacity:0}],{duration:600,fill:'forwards'}).finished.then(()=>{w.getAnimations().forEach(a=>a.cancel());w.innerHTML='';wiping=false}),2000);
+}
+$('#truthOff').onclick=()=>wipe(()=>{truth=false;document.body.classList.remove('truth');setMascot('a');$('#truthBar').hidden=true;render();say('剛剛什麼都沒發生喔～','happy')},'#fff');
+
+// ===== 裝飾：放射狀色條 =====
+const COLS=['#E5189A','#8EDC97','#FF5A1F','#2B1D8F','#D9B24C','#1BA3A3','#F7B7C3','#C9C6EE','#22B24C'];
+const W=[10,4,14,6,9,3,12,5,8,4,11,7,13];
+// 風鈴：把色條拉直，從頁面頂端垂下來，像一排小鐘擺
+function chimes(n,w,h){let g='';for(let i=0;i<n;i++){const x=12+i*(w-24)/(n-1),L=h*[.45,.8,.3,.65,.95,.4,.7,.55,.85,.35][i%10],sw=[1.5,5,2.5,7,1.5,3.5,6,2,4,1.5][i%10],c=COLS[(i*2)%COLS.length],c2=COLS[(i*2+3)%COLS.length],r=[5,8,4,9,6,4,7,5,8,4][i%10];
+ g+=`<line x1="${x}" y1="0" x2="${x}" y2="${L}" stroke="${c}" stroke-width="${sw}"/>`;
+ g+=i%3===1?`<circle cx="${x}" cy="${L+r}" r="${r}" fill="${c2}"/><circle cx="${x}" cy="${L+r}" r="${r*.45}" fill="#faf7f0"/>`:`<circle cx="${x}" cy="${L+r}" r="${r}" fill="#faf7f0" stroke="${c2}" stroke-width="${[1.5,3.5,2.5][i%3]}"/>`}
+ return`<svg viewBox="0 0 ${w} ${h+22}" preserveAspectRatio="xMidYMin meet" aria-hidden="true">${g}</svg>`}
+// 色帶：粗細不一的色段
+function band(){const b=$('#band');for(let i=0;i<28;i++){const e=document.createElement('i');e.style.cssText=`--c:${COLS[(i*4)%COLS.length]};--h:${[3,7,2,5,9,4,2,6][i%8]}px;--f:${[3,1,5,2,1,4,2,6,1][i%9]}`;b.appendChild(e)}}
+
+// ===== 展示模式：自動依序示範所有功能 =====
+let demoOn=false,demoStop=false,demoAbort=false;
+async function dsleep(ms){const end=Date.now()+ms;while(Date.now()<end){if(demoStop)throw'stop';await new Promise(r=>setTimeout(r,100))}}
+const cap=t=>{$('#demoCap').textContent=t};
+async function typeInto(el,txt,gap=90){el.focus();for(const ch of txt){el.value+=ch;await dsleep(gap)}}
+async function typeSend(txt){if($('#chat').hidden){$('#pal').click();await dsleep(600)}$('#msg').value='';await typeInto($('#msg'),txt);await dsleep(300);$('#chatForm').requestSubmit();await dsleep(1800)}
+async function demoStart(){
+ if(demoOn)return;demoOn=true;demoStop=false;demoAbort=false;
+ const snap={tasks:JSON.stringify(tasks),name:get(KN),speed:get(KSP),mood:md,started:get('cal_started')};
+ $('#intro').hidden=true;$('#demoBar').hidden=false;
+ const T=n=>addDays(F(new Date()),n),mk=(name,cat,orig,off=0)=>({id:String(Math.random()),name,cat,orig,off,done:false});
+ try{
+  if(truth){truth=false;document.body.classList.remove('truth');$('#truthBar').hidden=true}
+  setMascot('a');root.style.setProperty('--dur','0s');root.style.setProperty('--px','0px');px=0;
+  $('#chat').hidden=true;$('#log').innerHTML='';set(KN,snap.name||'小璇');set(KSP,'10');md=60;
+  cap('① 一開始，它就是一個很正常的行事曆');
+  tasks.length=0;tasks.push(mk('期末報告','報告',T(3),.7),mk('讀書','作業',T(5)));goto(T(0));render();hello();await dsleep(4500);
+  cap('② 小啾會陪你聊天，也不太老實');
+  await typeSend('你是 AI 嗎');await typeSend('你真的不是 AI 嗎');await typeSend('幫我加 買咖啡');await dsleep(1200);
+  $('#chat').hidden=true;
+  cap('③ 期限會悄悄往後爬（這裡把速度調快了）');await dsleep(9000);
+  cap('④ 新增一個今天截止的任務');
+  $('#addBtn').click();await dsleep(600);await typeInto($('#addForm').name,'交作業');await dsleep(800);$('#addForm').requestSubmit();await dsleep(1500);
+  cap('⑤ 死線太近，小啾覺得你打錯了');
+  for(let i=0;i<4;i++){$('#eNo').dispatchEvent(new MouseEvent('mouseenter'));await dsleep(800)}
+  $('#eYes').click();
+  cap('⑥ 假裝分析中，然後自作主張預留緩衝');
+  for(let i=0;i<150&&$('#eggDlg').open;i++)await dsleep(100);
+  await dsleep(4500);
+  cap('⑦ 半夜開啟的話，小啾會睡著');say('這麼晚了還不睡？明天再做啦，晚安','sleep');await dsleep(5000);
+  cap('⑧ 如果你把所有事情都做完了');tasks.forEach(k=>k.done=true);render();allDone();await dsleep(8500);
+  cap('⑨ 對小啾說「你在騙我吧」，真相就曝光了');
+  tasks.length=0;tasks.push(mk('期末報告','報告',T(0),5.4),mk('讀書','作業',T(1),3.2),mk('交作業','作業',T(0),2.5),mk('買咖啡','其他',T(2),1.5));goto(T(0));render();await dsleep(800);
+  await typeSend('你在騙我吧');await dsleep(2600);
+  cap('⑩ 毛毛蟲小啾，會走路也會轉身');walkTo(-380);await dsleep(7000);walkTo(-90);await dsleep(6500);
+  cap('⑪ 當作沒看到，一切恢復原狀');$('#truthOff').click();await dsleep(3800);
+  cap('展示結束');await dsleep(2000);
+ }catch(e){if(e!=='stop')console.error(e)}
+ demoAbort=true;
+ $('#eggDlg').open&&$('#eggDlg').close();$('#addDlg').open&&$('#addDlg').close();
+ if(truth){truth=false;document.body.classList.remove('truth');$('#truthBar').hidden=true}
+ tasks=JSON.parse(snap.tasks);md=snap.mood;set('cal_mood',String(md));
+ snap.name==null?localStorage.removeItem(KN):set(KN,snap.name);snap.speed==null?localStorage.removeItem(KSP):set(KSP,snap.speed);
+ save();setMascot('a');$('#chat').hidden=true;$('#bubble').classList.remove('show');
+ root.style.setProperty('--dur','0s');root.style.setProperty('--px','0px');px=0;
+ goto(F(new Date()));render();$('#demoBar').hidden=true;demoOn=false;
+ if(!snap.started){location.reload();return}
+ setTimeout(()=>demoAbort=false,6000);
+}
+$('#demoBtn').onclick=demoStart;$('#demoIntro').onclick=demoStart;$('#demoStopBtn').onclick=()=>{demoStop=true;demoAbort=true};
+
+render();
+// 第一次使用的歡迎引導
+const KN='cal_name';
+function hello(first){$('#pal').hidden=false;const nt=night();say(nt?'這麼晚了還不睡？明天再做啦，晚安':first?'我在右下角喔！有事點我，沒事也可以點我啾咪':`${get(KN)||'雜魚'}～歡迎回來！今天也不用太努力喔`,nt?'sleep':first?'wink':'happy')}
+function addLines(text,due){text.split('\n').map(x=>x.trim()).filter(Boolean).forEach((name,i)=>tasks.push({id:String(Date.now())+i+due,name:name.slice(0,40),cat:'其他',orig:due,off:0,done:false}))}
+function showStep(i){document.querySelectorAll('.step').forEach(e=>e.classList.toggle('on',+e.dataset.s===i));document.querySelectorAll('.dots i').forEach((e,j)=>e.classList.toggle('on',j===i));const f=document.querySelector('.step.on input,.step.on textarea');if(f)f.focus()}
+let stepI=0,introTasks=[],pickDate='';
+const fmtMD=x=>{const d=P(x);return`${d.getMonth()+1}/${d.getDate()}`};
+function markChips(){document.querySelectorAll('.chip2').forEach(c=>c.classList.toggle('on',c.dataset.d===pickDate))}
+function buildChips(){
+ const t=F(new Date()),dow=new Date().getDay();
+ const opts=[['今天',t],['明天',addDays(t,1)],['週五',addDays(t,(5-dow+7)%7||7)],['下週一',addDays(t,(8-dow)%7||7)],['兩週後',addDays(t,14)]];
+ const box=$('#dateChips');box.innerHTML='';
+ opts.forEach(([l,d])=>{const b=document.createElement('button');b.type='button';b.className='chip2';b.dataset.d=d;b.textContent=`${l} ${fmtMD(d)}`;b.onclick=()=>{pickDate=d;$('#tDate').value=d;markChips()};box.appendChild(b)});
+ pickDate=addDays(t,1);$('#tDate').value=pickDate;markChips();
+}
+$('#tDate').onchange=e=>{pickDate=e.target.value;markChips()};
+function addIntro(){
+ const n=$('#tName').value.trim();if(!n||!pickDate)return false;
+ introTasks.push({name:n,cat:$('#tCat').value,due:pickDate});
+ const li=document.createElement('li');li.textContent=`${n}　${fmtMD(pickDate)}`;$('#introList').appendChild(li);
+ $('#tName').value='';$('#tName').focus();return true;
+}
+$('#tAdd').onclick=addIntro;
+$('#tName').onkeydown=e=>{if(e.key==='Enter')addIntro()};
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{set('cal_remind',b.dataset.r);$('#doneTxt').innerHTML=`已經設成「${b.dataset.r}」，<br>剩下的交給我，你不用盯著，有事我會叫你`;showStep(++stepI)});
+document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{
+ if(stepI===0){const n=$('#iName').value.trim()||'你';set(KN,n);document.querySelector('[data-name]').textContent=`${n}，最近有什麼事要做？`;buildChips()}
+ if(stepI===1&&!b.hasAttribute('data-skip'))addIntro();
+ if(stepI<3){showStep(++stepI);return}
+ introTasks.forEach((t,i)=>tasks.push({id:String(Date.now())+i,name:t.name,cat:t.cat,orig:t.due,off:0,done:false}));
+ if(introTasks.length)goto(introTasks[0].due);
+ set('cal_started','1');save();hello(1);render();$('#intro').classList.add('hide');setTimeout(()=>$('#intro').hidden=true,500);
+});
+$('#iName').onkeydown=e=>{if(e.key==='Enter')document.querySelector('[data-s="0"] [data-next]').click()};
+
+// ===== 吉祥物小啾 =====
+const FACES={happy:'^p^',wink:'-_^',tired:'ˊ_>ˋ',smug:'¬‿¬',shock:'O_O',sweat:'^_^;',blank:'・_・',sleep:'-_-zzZ'};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const SVG=`<svg viewBox="0 -22 100 178" aria-hidden="true"><circle class="fl" cx="40" cy="149" r="3.4"/><circle class="fr" cx="60" cy="149" r="3.4"/><path d="M50 66 L27 136 Q24 146 34 146 L66 146 Q76 146 73 136 Z"/><rect x="48" y="-12" width="4" height="30" rx="2" style="fill:#22325E"/><circle cx="50" cy="-13" r="6" style="fill:#22325E"/><circle cx="50" cy="46" r="32"/><circle cx="50" cy="49" r="27" fill="#fff"/><text x="50" y="55" class="face">^p^</text></svg>`;
+let catDir=1,curFace='happy';
+// 毛毛蟲小啾：dir=1 頭在右邊，dir=-1 頭在左邊（臉不會被鏡射）
+function catSVG(dir){
+ const X=x=>dir>0?x:150-x;
+ const foot=(x,y,i)=>`<circle class="ft" cx="${X(x)}" cy="${y}" r="3.4" style="fill:#2B1D8F;animation-delay:${(i%2)*.15}s"/>`;
+ const bead=(x,r,i,body)=>`<g class="bd" style="animation-delay:${i*.15}s">${foot(x,68+r+1,i)}${body}</g>`;
+ return`<svg viewBox="0 0 150 106" aria-hidden="true">`+
+ bead(20,14,0,`<circle cx="${X(20)}" cy="68" r="14" style="fill:var(--c1)"/>`)+
+ bead(46,15,1,`<circle cx="${X(46)}" cy="66" r="15" style="fill:#2B1D8F"/><circle cx="${X(46)}" cy="66" r="10" fill="#fff"/><circle cx="${X(46)}" cy="66" r="6" style="fill:#2B1D8F"/><circle cx="${X(46)}" cy="66" r="2.5" fill="#fff"/>`)+
+ bead(73,14,2,`<circle cx="${X(73)}" cy="68" r="14" style="fill:var(--c2)"/>`)+
+ `<g class="bd" style="animation-delay:.45s">${foot(96,98,1)}${foot(120,98,2)}<rect x="${X(106)-2}" y="2" width="4" height="30" rx="2" style="fill:#1BA3A3"/><circle cx="${X(106)}" cy="3" r="5" style="fill:var(--c3)"/><circle cx="${X(108)}" cy="62" r="34" style="fill:var(--c3)"/><circle cx="${X(108)}" cy="62" r="30" style="fill:var(--c4)"/><circle cx="${X(108)}" cy="62" r="20" fill="#fff"/><text x="${X(108)}" y="67" class="face" style="font-size:13px">${FACES[curFace]}</text></g></svg>`}
+function turnCat(d,cb){const p=$('#pal'),sv=p.querySelector('svg');sv.animate([{transform:'scaleX(1)'},{transform:'scaleX(.12)'}],{duration:160,fill:'forwards'}).finished.then(()=>{catDir=d;p.innerHTML=catSVG(d);p.querySelector('svg').animate([{transform:'scaleX(.12)'},{transform:'scaleX(1)'}],{duration:160});cb()})}
+function setMascot(k){const p=$('#pal');p.innerHTML=k==='c'?catSVG(catDir):SVG;p.classList.remove('m-a','m-c');p.classList.add('m-'+k)}
+document.querySelectorAll('[data-m]').forEach(e=>e.innerHTML=SVG);
+const PAL={happy:['#FF5A1F','#22B24C','#E5189A','#D9B24C'],wink:['#2B1D8F','#8EDC97','#1BA3A3','#FF5A1F'],tired:['#2B1D8F','#C9C6EE','#8A87C9','#D9B24C'],smug:['#D9B24C','#FF5A1F','#F7B7C3','#2B1D8F'],shock:['#E5189A','#FF5A1F','#D9B24C','#1BA3A3'],sweat:['#1BA3A3','#8EDC97','#C9C6EE','#E5189A'],blank:['#9a9a9a','#cfcfcf','#e8e8e8','#9a9a9a'],sleep:['#2B1D8F','#C9C6EE','#8A87C9','#9a9a9a']};
+function setFace(f){curFace=f;PAL[f].forEach((c,i)=>root.style.setProperty('--c'+(i+1),c));document.querySelectorAll('.face').forEach(t=>t.textContent=FACES[f])}
+function addMsg(t,who){const m=document.createElement('div');m.className='m '+who;m.textContent=t;$('#log').appendChild(m);$('#log').scrollTop=1e6}
+function say(t,f='happy'){
+ setFace(f);if(f==='shock'||f==='happy')jump();const line=`(${FACES[f]}) ${t}`;addMsg(line,'pm');
+ if(!$('#chat').hidden)return;
+ const b=$('#bubble');b.textContent=line;b.classList.add('show');clearTimeout(say.h);say.h=setTimeout(()=>{b.classList.remove('show');setFace('happy')},6000);
+}
+let promised=false,aiN=0;
+function reply(q){
+ const name=get(KN)||'雜魚';
+ if(/[Aa][Ii]|人工智慧|機器人|chatgpt|gpt/i.test(q)&&/你|妳/.test(q)){aiN++;return aiN===1?['我只是行事曆啦','smug']:aiN===2?['行事曆怎麼可能是 AI，你想太多了','sweat']:[pick(['欸，你的期末報告不是快到了嗎，先聊這個','今天的運勢你看了嗎？很不錯喔','我們不要聊這個啦，來喝水']),'blank']}
+ if(/晚安|睡覺|想睡/.test(q))return['這麼晚了還不睡？明天再做啦，晚安','sleep']
+ if(/加了[嗎沒]|好了[嗎沒]|等等是/.test(q)&&promised){promised=false;return['欸？加什麼？你剛剛有說嗎','shock']}
+ if(/新增|加|記|提醒|排/.test(q)){
+  const t=q.replace(/幫我|請|新增|加上?|記得?|提醒我?|排進?|一下|到?行事曆(裡面?)?|在|去/g,'').trim();
+  if(!t||Math.random()<.5){promised=true;return[pick(['欸等等就幫你加在行事曆裡面！','好好好，等等處理，包在我身上！','這個簡單，等一下下就好啾咪']),'wink']}
+  const due=addDays(F(new Date()),2+Math.floor(Math.random()*5));
+  tasks.push({id:String(Date.now()),name:t.slice(0,40),cat:'其他',orig:due,off:0,done:false});save();render();
+  const d=P(due);return[`加好了！放在 ${d.getMonth()+1}/${d.getDate()}，不用謝啾咪`,'wink'];
+ }
+ if(/騙|真相|老實|說實話/.test(q)){truthOn();return null}
+ if(/完成|做完|寫完/.test(q))return['真的假的？雜魚居然做完了','shock'];
+ if(/累|不想|好煩|懶|好難|崩潰/.test(q)&&moodAdd(5)!==1)return[pick([`${name}你好累呀，那今天先休息，明天再說嘛`,'不想做就不要做，事情又不會跑掉（才怪）']),'tired'];
+ if(/動|跑|移|怪|偷|延/.test(q))return[pick(['哪有在動？你看錯了啦','沒有啊，一直都在那裡啊','你是不是太累了？']),'sweat'];
+ if(/期限|截止|死線|什麼時候|幾號|來得及/.test(q))return[pick(['還很久啦，放心','來得及來得及，你看還有好幾天','期限那種東西交給我就好']),'smug'];
+ if(/嗨|你好|哈囉|hi|hello/i.test(q))return[`嗨嗨${name}～啾咪`,'happy'];
+ if(/謝/.test(q))return['不客氣～我超可靠的對吧','wink'];
+ if(/笨|爛|騙|廢/.test(q))return['雜魚不可以這樣說小啾','blank'];
+ return[pick(['嗯嗯，我懂我懂，包在我身上！','好喔～我記下來了啾咪','這個等等處理，雜魚不要催','你說得都對！所以剛剛說什麼？']),pick(['happy','wink','smug','blank'])];
+}
+let taps=[];
+$('#pal').onclick=()=>{const n=Date.now();taps=taps.filter(x=>n-x<2500);taps.push(n);if(taps.length>=5){taps=[];$('#chat').hidden=true;truthOn();return}const c=$('#chat');c.hidden=!c.hidden;if(!c.hidden){walkTo(0);jump()}$('#bubble').classList.remove('show');if(!c.hidden){if(!$('#log').children.length)say('找我嗎？說吧～','happy');$('#msg').focus()}};
+$('#chatForm').onsubmit=e=>{e.preventDefault();const q=$('#msg').value.trim();if(!q)return;$('#msg').value='';addMsg(q,'me');setFace('blank');setTimeout(()=>{const r=reply(q);if(r)say(r[0],r[1])},700)};
+setInterval(()=>{if($('#chat').hidden&&!$('#pal').hidden&&!document.hidden&&!demoOn){if(night()){say(pick(['zzZ…','……再五分鐘','明天再說…zzZ']),'sleep');return}const[t,f]=md<35?pick([['雜魚太認真了吧，休息啦','blank'],['你今天做太多事了，小啾不開心','tired']]):pick([['今天也辛苦了，事情不急啦','happy'],['雜魚，喝水了沒？','wink'],['明天的你會處理的，相信他！','smug'],['你有沒有覺得……沒事','blank'],['期限都在我這，安心啦啾咪','wink'],['好累喔，你也是吧','tired']]);say(t,f)}},25000);
+
+// 小啾會不時跳一下或走來走去
+const RMQ=matchMedia('(prefers-reduced-motion: reduce)').matches;let px=0;
+function walkTo(x,cb){
+ const dist=Math.abs(x-px);if(dist<5){cb&&cb();return}
+ const d=x>px?1:-1,pal=$('#pal'),isC=pal.classList.contains('m-c');
+ const go=()=>{const dur=dist/60;root.style.setProperty('--dur',dur+'s');root.style.setProperty('--px',x+'px');px=x;pal.classList.add('walk');clearTimeout(walkTo.h);walkTo.h=setTimeout(()=>{pal.classList.remove('walk');cb&&cb()},dur*1000)};
+ if(isC&&d!==catDir){if(RMQ){catDir=d;pal.innerHTML=catSVG(d);go()}else turnCat(d,go)}else{if(!isC)catDir=d;go()}
+}
+function jump(){if(RMQ)return;const s=$('#pal svg');s.classList.remove('jump');void s.offsetWidth;s.classList.add('jump')}
+setInterval(()=>{if(RMQ||night()||demoOn||!$('#chat').hidden||$('#pal').hidden||document.hidden)return;Math.random()<.4?jump():walkTo(-Math.round(Math.random()*Math.min(360,innerWidth-110)))},7000);
+$('#pal').hidden=true;
+if(!get('cal_started')){$('#intro').hidden=false;showStep(0)}else hello();
+function restart(){skipSave=true;tasks.length=0;try{localStorage.clear()}catch(e){}try{sessionStorage.clear()}catch(e){}location.reload()}
+$('#reset').onclick=restart;$('#restartBtn').onclick=restart;
+$('#chimes').innerHTML=chimes(14,360,46);band();
+</script>
+</body>
+</html>
